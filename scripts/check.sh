@@ -6,8 +6,9 @@
 #   kubernetes   helm lint, kubeconform and trivy on charts and manifests
 #   scripts      shellcheck on scripts, actionlint and zizmor on workflows
 #   secrets      gitleaks on the files and the whole Git history
+#   app          sample-app: types, tests, image builds, and a vulnerability scan of the images
 #
-# Needs: git, docker, terraform, helm. The linters run as containers pinned by digest.
+# Needs: git, docker, terraform, helm, node. The linters run as containers pinned by digest.
 set -euo pipefail
 
 SHELLCHECK=docker.io/koalaman/shellcheck@sha256:61862eba1fcf09a484ebcc6feea46f1782532571a34ed51fedf90dd25f925a8d # v0.11.0
@@ -134,16 +135,44 @@ check_scripts() {
 }
 
 check_secrets() {
+  # A copy of what could be committed. Build folders hold generated keys that never leave here.
+  mkdir "$work/tree"
+  files | tar -cf - -T - | tar -xf - -C "$work/tree"
+  chmod -R a+rX "$work"
+  covers "$(find "$work/tree" -type f | wc -l)" "files" || { failed+=("secrets: no files"); return 0; }
+  check "gitleaks files" docker run --rm -v "$work/tree:/tree:ro,z" "$GITLEAKS" dir --no-banner --redact --verbose /tree
+
   # As the current user, because Git refuses to read a repository owned by someone else.
-  check "gitleaks files" docker run --rm -v "$root:/repo:ro,z" "$GITLEAKS" dir --no-banner --redact --verbose /repo
   if git rev-parse -q --verify HEAD >/dev/null; then
     check "gitleaks history" docker run --rm --user "$(id -u)" -v "$root:/repo:ro,z" "$GITLEAKS" \
       git --no-banner --redact --verbose /repo
   fi
 }
 
+check_app() {
+  local app=sample-app part
+  check "start Postgres" docker compose -f "$app/compose.yaml" up -d --wait postgres
+  for part in backend frontend; do
+    check "install   $part" npm --prefix "$app/$part" ci --no-fund --no-audit
+    check "typecheck $part" npm --prefix "$app/$part" run typecheck
+  done
+  check "test      backend" npm --prefix "$app/backend" test
+
+  for part in backend frontend; do
+    check "build     $part" docker compose -f "$app/compose.yaml" build "$part"
+    check "scan      $part" scan_image "sample-app-$part:local"
+  done
+}
+
+# Only problems that have a fix: the others can't be acted on.
+scan_image() {
+  docker save "$1" -o "$work/image.tar" && chmod a+r "$work/image.tar" &&
+    docker run --rm -v "$work/image.tar:/image.tar:ro,z" -v lab-lint-cache:/root/.cache "$TRIVY" \
+      image --quiet --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed --input /image.tar
+}
+
 groups=("$@")
-[[ ${#groups[@]} -gt 0 ]] || groups=(terraform kubernetes scripts secrets)
+[[ ${#groups[@]} -gt 0 ]] || groups=(terraform kubernetes scripts secrets app)
 for g in "${groups[@]}"; do
   declare -F "check_$g" >/dev/null || { echo "unknown group: $g" >&2; exit 2; }
 done

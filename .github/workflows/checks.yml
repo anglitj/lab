@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [terraform, kubernetes, scripts, secrets]
+        group: [terraform, kubernetes, scripts, secrets, app]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -33,6 +33,10 @@ jobs:
         with:
           terraform_version: 1.17.3
           terraform_wrapper: false
+      - if: matrix.group == 'app'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
       - run: scripts/check.sh "$GROUP"
         env:
           GROUP: ${{ matrix.group }}
