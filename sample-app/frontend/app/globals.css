@@ -1,0 +1,138 @@
+:root {
+  color-scheme: light dark;
+  --text: light-dark(#1b1f24, #e6e8eb);
+  --muted: light-dark(#59626e, #9aa4b0);
+  --page: light-dark(#ffffff, #14171b);
+  --line: light-dark(#d5dae0, #333a43);
+  --accent: light-dark(#0b5cad, #6db3f8);
+  --on-accent: light-dark(#ffffff, #10151b);
+  --done: light-dark(#1a7040, #62c98d);
+  --failed: light-dark(#b3261e, #f2938c);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--text);
+  font: 1rem/1.5 system-ui, sans-serif;
+}
+
+main {
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: 3rem 1.25rem;
+}
+
+h1 {
+  margin: 0 0 0.5rem;
+  font-size: 1.75rem;
+  line-height: 1.2;
+}
+
+.intro,
+.empty,
+.note {
+  color: var(--muted);
+}
+
+form {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.25rem 1.25rem;
+  align-items: center;
+  margin: 2rem 0;
+}
+
+label {
+  grid-column: 1 / -1;
+}
+
+output {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+input {
+  width: 100%;
+  accent-color: var(--accent);
+}
+
+button {
+  min-width: 7rem;
+  padding: 0.6rem 1rem;
+  border: 0;
+  border-radius: 6px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+[role="alert"] {
+  color: var(--failed);
+}
+
+ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--line);
+}
+
+li {
+  display: grid;
+  grid-template-columns: 11rem 1fr auto;
+  gap: 0 1rem;
+  padding: 0.75rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+li code {
+  color: var(--muted);
+}
+
+.note {
+  grid-column: 1 / -1;
+  font-size: 0.875rem;
+}
+
+.status {
+  font-weight: 600;
+}
+
+[data-status="running"] .status {
+  color: var(--accent);
+}
+
+[data-status="done"] .status {
+  color: var(--done);
+}
+
+[data-status="failed"] .status {
+  color: var(--failed);
+}
+
+@media (max-width: 30rem) {
+  li {
+    grid-template-columns: 1fr auto;
+  }
+
+  .status {
+    grid-column: 1 / -1;
+  }
+}
