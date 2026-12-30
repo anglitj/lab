@@ -1,0 +1,43 @@
+image:
+  registry: "" # required: the address in front of /frontend and /backend
+  tag: "" # required: the Git commit that built both images
+
+database:
+  host: "" # required
+  awsSecretArn: "" # required: the Secrets Manager secret with the username and password
+  region: "" # required: where that secret is
+  # The Kubernetes Secret to create, with the key DATABASE_URL. The chart never contains the
+  # password: External Secrets copies it inside the cluster.
+  secretName: app-database
+  # Inside the image. Turns on verified TLS. Empty means no TLS, for local tests only.
+  caFile: /app/certs/rds-global-bundle.pem
+
+ingress:
+  hostname: "" # required
+  certificateArn: "" # required: the ACM certificate for that name
+  allowedCidr: "" # required: the only addresses that may connect
+
+frontend:
+  replicas: 2
+  resources:
+    requests: { cpu: 50m, memory: 128Mi }
+    limits: { cpu: 500m, memory: 256Mi }
+
+backend:
+  replicas: 2
+  resources:
+    requests: { cpu: 100m, memory: 128Mi }
+    limits: { cpu: 500m, memory: 256Mi }
+
+worker:
+  replicas: 2
+  # A job uses one full core. A worker node has two, minus what the node itself needs, so
+  # asking for 0.8 lets exactly two workers fit on it.
+  resources:
+    requests: { cpu: 800m, memory: 128Mi }
+    limits: { cpu: "1", memory: 256Mi }
+
+migrate:
+  resources:
+    requests: { cpu: 50m, memory: 128Mi }
+    limits: { cpu: 500m, memory: 256Mi }

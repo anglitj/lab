@@ -1,0 +1,26 @@
+# What runs in the cluster. Argo CD reads this from the main branch: to deploy, push a change.
+
+app:
+  image:
+    # The commit that last changed the app (scripts/image-tag.sh). "make deploy" or GitHub Actions
+    # writes this line.
+    tag: ""
+
+# Terraform fills in the rest (infra/cluster/argocd.tf).
+
+git:
+  repoURL: ""
+  path: ""
+  revision: ""
+
+# Different for every cluster.
+cluster:
+  name: ""
+  region: ""
+  vpcId: ""
+  imageRegistry: ""
+  databaseHost: ""
+  databaseSecretArn: ""
+  hostname: ""
+  certificateArn: ""
+  allowedCidr: "" # the only addresses that can open the site

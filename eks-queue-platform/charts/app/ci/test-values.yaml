@@ -1,0 +1,4 @@
+# Made-up values, so the checks can render the chart.
+image: { registry: example.com/app, tag: test }
+database: { host: db.example.com, awsSecretArn: test, region: test }
+ingress: { hostname: app.example.com, certificateArn: test, allowedCidr: 192.0.2.1/32 }

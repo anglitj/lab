@@ -1,0 +1,13 @@
+# Made-up values, so the checks can render the chart.
+app: { image: { tag: test } }
+git: { repoURL: https://example.com/repo.git, path: eks-queue-platform, revision: main }
+cluster:
+  name: test
+  region: test
+  vpcId: test
+  imageRegistry: example.com/app
+  databaseHost: db.example.com
+  databaseSecretArn: test
+  hostname: app.example.com
+  certificateArn: test
+  allowedCidr: 192.0.2.1/32
