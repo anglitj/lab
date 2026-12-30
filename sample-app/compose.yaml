@@ -1,0 +1,81 @@
+# The whole app on one address: http://localhost:8080
+#
+#   docker compose up --build -d --wait     everything
+#   docker compose up -d --wait postgres    only the database, for npm run dev and npm test
+#   docker compose down                     stop, and erase the data: there is no volume
+name: sample-app
+
+# Matches the limits Kubernetes and ECS will set.
+x-locked-down: &locked-down
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+x-backend: &backend
+  <<: *locked-down
+  image: sample-app-backend:local
+  build: backend
+  environment:
+    DATABASE_URL: postgres://app:local-only@postgres:5432/app
+
+services:
+  # Stands in for the cloud load balancer, with the same two routes.
+  proxy:
+    <<: *locked-down
+    image: caddy:2.11.4-alpine
+    user: "1000"
+    # The program file is marked to use port 80. Without this, dropping all capabilities stops
+    # it from starting, even on port 8080.
+    cap_add: [NET_BIND_SERVICE]
+    volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro,z"]
+    tmpfs: ["/data:uid=1000", "/config:uid=1000"]
+    ports: ["127.0.0.1:8080:8080"]
+    depends_on:
+      frontend: { condition: service_healthy }
+      backend: { condition: service_healthy }
+
+  frontend:
+    <<: *locked-down
+    image: sample-app-frontend:local
+    build: frontend
+    healthcheck: &healthcheck
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/healthz').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  backend:
+    <<: *backend
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/readyz').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  worker:
+    <<: *backend
+    command: ["node", "dist/worker.js"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  migrate:
+    <<: *backend
+    command: ["node", "dist/migrate.js"]
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: local-only
+      POSTGRES_DB: app
+    # 5433 avoids a clash with another Postgres on 5432, and 127.0.0.1 keeps it off the network.
+    ports: ["127.0.0.1:5433:5432"]
+    healthcheck:
+      # -h matters: on first start the image runs a temporary setup server that has no TCP port.
+      # Without -h, this check would report "ready" too early.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U app -d app"]
+      interval: 1s
+      timeout: 3s
+      retries: 30
