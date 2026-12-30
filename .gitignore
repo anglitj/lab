@@ -1,0 +1,33 @@
+# Terraform: state and plans can contain secrets
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.tfvars
+!*.tfvars.example
+backend.hcl
+
+# Keys and credentials
+.env
+.env.*
+!.env.example
+*.pem
+!**/certs/*.pem
+*.key
+*kubeconfig*
+
+# Generated Kubernetes secrets
+*.secret.yaml
+
+# Builds
+node_modules/
+dist/
+.next/
+coverage/
+*.log
+*.tsbuildinfo
+
+# Editors and operating systems
+.idea/
+.vscode/
+.DS_Store
