@@ -126,7 +126,7 @@ check_scripts() {
   mapfile -t sh < <(files '*.sh')
   mapfile -t workflows < <(files '*workflows/*.yml' '*workflows/*.yaml')
   if covers "${#sh[@]}" "shell scripts"; then
-    check "shellcheck" lint "$SHELLCHECK" -x "${sh[@]}"
+    check "shellcheck" lint "$SHELLCHECK" -x -P SCRIPTDIR "${sh[@]}"
   fi
   mapfile -t tests < <(files '*.test.mjs')
   if covers "${#tests[@]}" "script tests"; then
