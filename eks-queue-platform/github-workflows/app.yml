@@ -1,0 +1,111 @@
+# Pull request: build and scan the images.
+# Push to main: the same, then push them to ECR and write their tag into gitops/values.yaml.
+# Argo CD does the rest, so this workflow never touches the cluster.
+#
+# Copy to .github/workflows/ in your repository. The README lists the variables it needs.
+name: App
+
+on:
+  pull_request:
+    paths: &paths
+      - sample-app/**
+      - eks-queue-platform/scripts/**
+      - .github/workflows/app.yml
+  push:
+    branches: [main]
+    paths: *paths
+
+permissions: {} # nothing by default; each job asks for what it needs
+
+# A new push to a pull request replaces the old run. On main, releases wait for each other.
+concurrency:
+  group: app-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    working-directory: eks-queue-platform
+
+env:
+  AWS_REGION: ${{ vars.AWS_REGION }}
+  AWS_ACCOUNT_ID: ${{ vars.AWS_ACCOUNT_ID }}
+  PROJECT: ${{ vars.PROJECT }}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: sample-app/backend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci
+      - run: npm run typecheck
+      - run: docker compose -f ../compose.yaml up -d --wait postgres
+      - run: npm test
+
+  # Pull requests only: the release job below scans the images itself.
+  scan:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the image tag comes from the Git history
+          persist-credentials: false
+      - run: scripts/install-tools.sh && echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - run: scripts/push-images.sh --no-push
+
+  release:
+    if: github.event_name == 'push'
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write # to sign in to AWS
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: scripts/install-tools.sh && echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.CI_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - run: scripts/push-images.sh
+      - id: tag
+        run: echo "tag=$(scripts/image-tag.sh)" >> "$GITHUB_OUTPUT"
+
+  # Separate, so the job that can write to the repository has no access to AWS.
+  deploy:
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write # to push one commit
+    steps:
+      # Keeps its credentials, unlike the others: the script below pushes a commit.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 # zizmor: ignore[artipacked]
+        with:
+          ref: main # the newest commit, not the one that started this run
+          fetch-depth: 0
+      # GitHub doesn't start workflows for commits pushed with its own token, so no loop.
+      - run: scripts/set-image-tag.sh "$TAG"
+        env:
+          TAG: ${{ needs.release.outputs.tag }}
