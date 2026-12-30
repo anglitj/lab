@@ -4,7 +4,7 @@
 # Usage: scripts/check.sh [group...]     no group = all of them
 #   terraform    format, validate, tflint, trivy
 #   kubernetes   helm lint, kubeconform and trivy on charts and manifests
-#   scripts      shellcheck on scripts, actionlint and zizmor on workflows
+#   scripts      shellcheck and tests on scripts, actionlint and zizmor on workflows
 #   secrets      gitleaks on the files and the whole Git history
 #   app          sample-app: types, tests, image builds, and a vulnerability scan of the images
 #
@@ -122,11 +122,15 @@ check_kubernetes() {
 render() { helm template test "$1" -f "$2" >"$3" && [[ -s "$3" ]]; }
 
 check_scripts() {
-  local -a sh workflows
+  local -a sh workflows tests
   mapfile -t sh < <(files '*.sh')
   mapfile -t workflows < <(files '*workflows/*.yml' '*workflows/*.yaml')
   if covers "${#sh[@]}" "shell scripts"; then
     check "shellcheck" lint "$SHELLCHECK" -x "${sh[@]}"
+  fi
+  mapfile -t tests < <(files '*.test.mjs')
+  if covers "${#tests[@]}" "script tests"; then
+    check "node tests" node --test "${tests[@]}"
   fi
   if covers "${#workflows[@]}" "workflows"; then
     check "actionlint" lint "$ACTIONLINT" "${workflows[@]}"
