@@ -1,0 +1,82 @@
+# Builds a static site and publishes it to S3 and CloudFront.
+#
+# Copy to .github/workflows/ in the SITE's repository. It expects "npm run build" to write the site
+# to out/, as Next.js does with output: "export" and trailingSlash: true.
+#
+# In that repository, create the environment "production" with these variables (all but AWS_REGION
+# come from "terraform output github_actions_variables"):
+#   AWS_REGION, AWS_DEPLOY_ROLE_ARN, S3_BUCKET, CLOUDFRONT_DISTRIBUTION_ID
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions: {}
+
+# A new push to a pull request replaces the old run. Deployments wait for each other.
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # No dependency cache: a pull request could put a changed package in it, and this job's
+      # output goes live.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci
+      - run: npm run build
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: site
+          path: out
+          retention-days: 7
+
+  # Separate, so the site's own build scripts never run with access to AWS.
+  deploy:
+    if: github.event_name == 'push'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: production
+    permissions:
+      id-token: write # to sign in to AWS
+    env:
+      BUCKET: ${{ vars.S3_BUCKET }}
+      DISTRIBUTION: ${{ vars.CLOUDFRONT_DISTRIBUTION_ID }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: site
+          path: out
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      # The order matters. New assets go first and old ones are deleted last, so a page never
+      # points at a script or stylesheet that isn't there.
+      - name: Upload assets
+        run: |
+          aws s3 sync out/_next "s3://$BUCKET/_next" \
+            --cache-control "public, max-age=31536000, immutable"
+      - name: Upload pages
+        run: |
+          aws s3 sync out "s3://$BUCKET" --delete --exclude "_next/*" \
+            --cache-control "public, max-age=0, must-revalidate"
+      - name: Clear the CDN cache
+        run: aws cloudfront create-invalidation --distribution-id "$DISTRIBUTION" --paths "/*"
+      - name: Delete old assets
+        run: aws s3 sync out/_next "s3://$BUCKET/_next" --delete --size-only

@@ -1,0 +1,4 @@
+# Copy to backend.hcl (ignored by Git) and edit. The bucket must already exist.
+bucket = "your-terraform-state-bucket"
+key    = "my-site/terraform.tfstate"
+region = "ap-southeast-1"

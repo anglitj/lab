@@ -1,0 +1,6 @@
+# Copy to terraform.tfvars (ignored by Git) and edit.
+aws_account_id        = "123456789012"
+region                = "ap-southeast-1"
+name                  = "my-site"
+domain                = "www.example.com"
+github_subject_prefix = "repo:your-github-user/your-site"
